@@ -11,7 +11,7 @@
   "dependencies": {
     "@fotbal-fm/strapi-client": "*",
     "@hookform/resolvers": "^5.2.2",
-    "@sentry/nextjs": "^10.26",
+    "@sentry/nextjs": "^10.78.0",
     "@tailwindcss/typography": "^0.5.19",
     "iron-session": "^8.0.4",
     "lucide-react": "^0.554.0",
