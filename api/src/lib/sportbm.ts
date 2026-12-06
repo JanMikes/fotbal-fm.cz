@@ -50,6 +50,21 @@ interface PaginatedResponse<T> {
 }
 
 /**
+ * The first 300 characters of a response body, whitespace collapsed, for an
+ * error message; '' when the body is empty or unreadable.
+ */
+export async function responseExcerpt(res: Response, max = 300): Promise<string> {
+  let body: string;
+  try {
+    body = await res.text();
+  } catch {
+    return '';
+  }
+  const text = body.replace(/\s+/g, ' ').trim();
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+/**
  * Login to SportBM and return session cookies as a string.
  */
 export async function sportbmLogin(username: string, password: string): Promise<string> {
@@ -61,7 +76,10 @@ export async function sportbmLogin(username: string, password: string): Promise<
   });
 
   if (!res.ok && res.status !== 302) {
-    throw new Error(`SportBM login failed: ${res.status} ${res.statusText}`);
+    // The status alone says nothing ("400 Bad Request" is also what a blocked
+    // academy account gets) — carry SportBM's own message into the cron log.
+    const detail = await responseExcerpt(res);
+    throw new Error(`SportBM login failed: ${res.status} ${res.statusText}${detail ? ` - ${detail}` : ''}`);
   }
 
   // Extract cookies from Set-Cookie headers
