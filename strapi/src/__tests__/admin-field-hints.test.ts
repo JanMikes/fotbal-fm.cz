@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import schema from '../api/deep-link/content-types/deep-link/schema.json';
-import { applyFieldHints, DEEP_LINK_FIELD_HINTS } from '../admin-field-hints';
+import footerPartner from '../components/footer/partner.json';
+import { applyFieldHints, DEEP_LINK_FIELD_HINTS, FOOTER_PARTNER_FIELD_HINTS } from '../admin-field-hints';
 
 const defaults = (fields: string[]) =>
   Object.fromEntries(
@@ -10,6 +11,12 @@ const defaults = (fields: string[]) =>
 describe('admin field hints', () => {
   it('covers every deep-link attribute', () => {
     expect(Object.keys(DEEP_LINK_FIELD_HINTS).sort()).toEqual(Object.keys(schema.attributes).sort());
+  });
+
+  it('footer partner hints name existing attributes', () => {
+    for (const field of Object.keys(FOOTER_PARTNER_FIELD_HINTS)) {
+      expect(footerPartner.attributes).toHaveProperty(field);
+    }
   });
 
   it('writes labels, hints and read-only flags over Strapi defaults', () => {

@@ -68,6 +68,16 @@ export const DEEP_LINK_FIELD_HINTS: Record<string, FieldHint> = {
   },
 };
 
+export const FOOTER_PARTNER_FIELD_HINTS: Record<string, FieldHint> = {
+  logoSize: {
+    label: 'Velikost loga (%)',
+    listLabel: 'Velikost',
+    description:
+      'Výška loga v procentech výchozí velikosti sekce (styl „big“ 80 px, „normal“ 55 px). Prázdné nebo 100 = výchozí, 70 = menší, 130 = větší. Rozsah 10–300.',
+    placeholder: '100',
+  },
+};
+
 type Metadatas = Record<string, { edit?: Record<string, unknown>; list?: Record<string, unknown> }>;
 
 /** Pure part: returns the new metadatas, or null when nothing changes. */
@@ -99,9 +109,14 @@ export function applyFieldHints(metadatas: Metadatas, hints: Record<string, Fiel
   return changed ? next : null;
 }
 
-export async function setFieldHints(strapi: Core.Strapi, uid: string, hints: Record<string, FieldHint>) {
+export async function setFieldHints(
+  strapi: Core.Strapi,
+  uid: string,
+  hints: Record<string, FieldHint>,
+  kind: 'content_types' | 'components' = 'content_types',
+) {
   // store.get/set prefix the key with `<type>_<name>_`, so pass them separately.
-  const storeParams = { type: 'plugin', name: 'content_manager', key: `configuration_content_types::${uid}` };
+  const storeParams = { type: 'plugin', name: 'content_manager', key: `configuration_${kind}::${uid}` };
   const config = (await strapi.store.get(storeParams)) as { metadatas?: Metadatas } | null;
   if (!config?.metadatas) return;
 

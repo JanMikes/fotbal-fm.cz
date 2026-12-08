@@ -123,4 +123,28 @@ describe('mapFooter', () => {
     expect(result.linkSections[0].links[0].text).toBe('Good');
     expect(result.bottomLinks).toHaveLength(0);
   });
+  it('maps partner logo size: empty = 100 %, clamped to 10–300 %', () => {
+    const partner = (id: number, logoSize: number | null | undefined) => ({ id, name: `P${id}`, logo: null, link: null, logoSize });
+    const raw: StrapiRawFooter = {
+      id: 1,
+      documentId: 'footer-1',
+      text: null,
+      address: null,
+      mail: null,
+      phone: null,
+      linkSections: null,
+      bottomLinks: null,
+      partnerSections: [
+        {
+          id: 1,
+          title: 'Hlavní partneři',
+          style: 'normal',
+          partners: [partner(1, null), partner(2, undefined), partner(3, 70), partner(4, 5), partner(5, 999), partner(6, 0)],
+        },
+      ],
+    };
+
+    const sizes = mapFooter(raw).partnerSections[0].partners.map((p) => p.logoSize);
+    expect(sizes).toEqual([100, 100, 70, 10, 300, 100]);
+  });
 });

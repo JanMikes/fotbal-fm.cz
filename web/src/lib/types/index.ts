@@ -175,6 +175,8 @@ export interface FooterPartner {
   name: string;
   logo: MediaImage | null;
   link: string | null;
+  /** Logo height in % of the section's default height (100 = default). */
+  logoSize: number;
 }
 
 export interface FooterPartnerSection {

@@ -113,53 +113,59 @@ export default function Footer({ footer, socialLinks = [] }: FooterProps) {
           )}
         </div>
 
-        {/* Partners */}
+        {/* Partners: single-logo sections (Obléká nás, Generální partner) share the first row,
+            a section with several logos (Hlavní partneři) always gets a row of its own. */}
         {footer?.partnerSections && footer.partnerSections.length > 0 && (
           <div className="mt-16 pt-12 border-t border-white/10">
             <div className="flex flex-wrap gap-12">
-              {footer.partnerSections.map((section, index) => (
-                <div key={index} className={section.partners.length > 1 ? 'flex-1 min-w-0' : 'shrink-0'}>
-                  <h4 className="uppercase tracking-wider text-small text-accent mb-4">
-                    {section.title}
-                  </h4>
-                  <div className={`flex flex-wrap items-center gap-6 ${section.partners.length > 1 ? 'justify-between' : ''}`}>
-                    {section.partners.map((partner, partnerIndex) => {
-                      const displayHeight = section.style === 'big' ? 80 : 55;
-                      const heightClass = section.style === 'big' ? 'h-[80px]' : 'h-[55px]';
-                      const displayWidth = partner.logo
-                        ? Math.round((partner.logo.width / partner.logo.height) * displayHeight)
-                        : 0;
-                      const content = partner.logo ? (
-                        <Image
-                          src={partner.logo.url}
-                          alt={partner.logo.alternativeText || partner.name}
-                          width={displayWidth}
-                          height={displayHeight}
-                          className={`${heightClass} w-auto object-contain`}
-                        />
-                      ) : (
-                        <span className="text-white/60 text-small">{partner.name}</span>
-                      );
+              {footer.partnerSections.map((section, index) => {
+                const ownRow = section.partners.length > 1;
+                const baseHeight = section.style === 'big' ? 80 : 55;
+                return (
+                  <div key={index} className={ownRow ? 'basis-full min-w-0' : 'shrink-0'}>
+                    <h4 className="uppercase tracking-wider text-small text-accent mb-4">
+                      {section.title}
+                    </h4>
+                    <div className="flex flex-wrap items-center gap-x-10 gap-y-6">
+                      {section.partners.map((partner, partnerIndex) => {
+                        // Strapi → "Velikost loga (%)": 100 = the section's default height.
+                        const displayHeight = Math.round((baseHeight * partner.logoSize) / 100);
+                        const displayWidth = partner.logo
+                          ? Math.round((partner.logo.width / partner.logo.height) * displayHeight)
+                          : 0;
+                        const content = partner.logo ? (
+                          <Image
+                            src={partner.logo.url}
+                            alt={partner.logo.alternativeText || partner.name}
+                            width={displayWidth}
+                            height={displayHeight}
+                            style={{ height: displayHeight }}
+                            className="w-auto max-w-full object-contain"
+                          />
+                        ) : (
+                          <span className="text-white/60 text-small">{partner.name}</span>
+                        );
 
-                      return partner.link ? (
-                        <a
-                          key={partnerIndex}
-                          href={partner.link}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={partner.name}
-                        >
-                          {content}
-                        </a>
-                      ) : (
-                        <span key={partnerIndex} title={partner.name}>
-                          {content}
-                        </span>
-                      );
-                    })}
+                        return partner.link ? (
+                          <a
+                            key={partnerIndex}
+                            href={partner.link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={partner.name}
+                          >
+                            {content}
+                          </a>
+                        ) : (
+                          <span key={partnerIndex} title={partner.name}>
+                            {content}
+                          </span>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

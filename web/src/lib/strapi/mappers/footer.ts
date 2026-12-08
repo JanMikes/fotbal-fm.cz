@@ -12,11 +12,22 @@ function mapFooterLinkSection(raw: StrapiRawFooterLinkSection): FooterLinkSectio
   };
 }
 
+export const DEFAULT_LOGO_SIZE = 100;
+const MIN_LOGO_SIZE = 10;
+const MAX_LOGO_SIZE = 300;
+
+/** Strapi → "Velikost loga (%)": empty/invalid = 100, clamped to the range the admin allows. */
+function mapLogoSize(value: number | null | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return DEFAULT_LOGO_SIZE;
+  return Math.min(MAX_LOGO_SIZE, Math.max(MIN_LOGO_SIZE, Math.round(value)));
+}
+
 function mapFooterPartner(raw: StrapiRawFooterPartner): FooterPartner {
   return {
     name: raw.name,
     logo: mapMedia(raw.logo),
     link: raw.link ?? null,
+    logoSize: mapLogoSize(raw.logoSize),
   };
 }
 

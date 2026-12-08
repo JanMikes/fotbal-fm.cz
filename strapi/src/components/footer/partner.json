@@ -16,6 +16,12 @@
     },
     "link": {
       "type": "text"
+    },
+    "logoSize": {
+      "type": "integer",
+      "min": 10,
+      "max": 300,
+      "default": 100
     }
   }
 }

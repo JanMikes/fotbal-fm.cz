@@ -584,6 +584,15 @@ export interface FooterPartner extends Struct.ComponentSchema {
   attributes: {
     link: Schema.Attribute.Text;
     logo: Schema.Attribute.Media<'images'>;
+    logoSize: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 300;
+          min: 10;
+        },
+        number
+      > &
+      Schema.Attribute.DefaultTo<100>;
     name: Schema.Attribute.String & Schema.Attribute.Required;
   };
 }

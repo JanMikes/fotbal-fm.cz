@@ -160,6 +160,8 @@ export interface StrapiRawFooterPartner {
   name: string;
   logo: import('@fotbal-fm/strapi-client').StrapiRawMedia | null;
   link: string | null;
+  /** Percent of the section's default logo height; null on rows saved before the field existed. */
+  logoSize?: number | null;
 }
 
 export interface StrapiRawFooterPartnerSection {

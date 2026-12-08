@@ -1,6 +1,6 @@
 import type { Core } from '@strapi/strapi';
 import { registerCacheMiddleware, connectCacheRedis } from './cache-invalidation';
-import { DEEP_LINK_FIELD_HINTS, setFieldHints } from './admin-field-hints';
+import { DEEP_LINK_FIELD_HINTS, FOOTER_PARTNER_FIELD_HINTS, setFieldHints } from './admin-field-hints';
 import { buildDeepLinkUrl, deepLinkBaseUrl, deepLinkBaseUrlProblem } from './lib/deep-link';
 
 const CATEGORIES = [
@@ -261,6 +261,7 @@ export default {
     await setSocialLinkLabels(strapi);
     await setSocialNetworksLabel(strapi);
     await setFieldHints(strapi, 'api::deep-link.deep-link', DEEP_LINK_FIELD_HINTS);
+    await setFieldHints(strapi, 'footer.partner', FOOTER_PARTNER_FIELD_HINTS, 'components');
     await repairDeepLinkUrls(strapi);
     await enforceUserPermissionPolicy(strapi);
     cleanupCache = connectCacheRedis(strapi);
