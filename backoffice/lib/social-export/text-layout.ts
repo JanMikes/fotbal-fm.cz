@@ -248,6 +248,15 @@ export function measureWrappedTextHeight(
   const ctx = getMeasureContext();
   if (!ctx || !(boxWidth > 0) || !(style.fontSize > 0)) return null;
 
+  // „Pozadí textu“: the box holds the background (see TextStyleDTO.background).
+  const background = style.background ?? null;
+  if (background && background.fixedHeight != null && background.fixedHeight > 0) {
+    return background.fixedHeight;
+  }
+  if (background) {
+    boxWidth = Math.max(1, boxWidth - background.padding.left - background.padding.right);
+  }
+
   const graphemes = toStyledGraphemes(value, style.fontFamily);
 
   // Paragraph split on newlines (Fabric's _reNewline); a stray \r acts as a
@@ -270,6 +279,10 @@ export function measureWrappedTextHeight(
   }
 
   const fullLine = style.fontSize * FONT_SIZE_MULT * style.lineHeight;
+  if (background) {
+    const lane = background.padding.top + fullLine + background.padding.bottom;
+    return lane * lineCount + background.gap * (lineCount - 1);
+  }
   const lastLine = style.fontSize * FONT_SIZE_MULT;
   return fullLine * (lineCount - 1) + lastLine;
 }
@@ -463,8 +476,22 @@ function measureListStack(
   const indent = Math.max(0, listStyle?.indent ?? 0);
   const itemSpacing = Math.max(0, listStyle?.itemSpacing ?? 0);
   const blockSpacing = Math.max(0, listStyle?.blockSpacing ?? 0);
-  const leading = Math.max(0, style.fontSize * FONT_SIZE_MULT * (style.lineHeight - 1));
-  const itemWidth = Math.max(10, width - indent);
+  // „Pozadí textu“: every element carries its own lanes (WBoost's
+  // layoutStack): items are full width and indent through their LEFT
+  // padding, the background's gap replaces the leading, no fixed height.
+  const background = style.background ?? null;
+  const leading = background
+    ? Math.max(0, background.gap)
+    : Math.max(0, style.fontSize * FONT_SIZE_MULT * (style.lineHeight - 1));
+  const itemWidth = background ? width : Math.max(10, width - indent);
+  const withLeft = (left: number): TextStyleDTO => ({
+    ...style,
+    background: background
+      ? { ...background, padding: { ...background.padding, left }, fixedHeight: null }
+      : null,
+  });
+  const paragraphStyle = background ? withLeft(background.padding.left) : style;
+  const itemStyle = background ? withLeft(background.padding.left + indent) : style;
 
   let y = 0;
   let elements = 0;
@@ -474,7 +501,11 @@ function measureListStack(
     const parts = block.type === 'p' ? [block.segments] : block.items;
     for (let i = 0; i < parts.length; i += 1) {
       if (block.type !== 'p' && i > 0) y += itemSpacing;
-      const height = measure(parts[i], block.type === 'p' ? width : itemWidth, style);
+      const height = measure(
+        parts[i],
+        block.type === 'p' ? width : itemWidth,
+        block.type === 'p' ? paragraphStyle : itemStyle
+      );
       if (height === null) return null;
       y += height + leading;
       elements += 1;

@@ -185,6 +185,19 @@ export interface TextStyleDTO {
   charSpacing: number;
   /** Horizontal alignment (left|center|right|justify); absent on older API deploys. */
   textAlign?: string;
+  /**
+   * „Pozadí textu“ geometry (null / absent = no background). The box holds
+   * the background: the text wraps at `frame.width − left − right`, every
+   * line is `top + fontSize × 1.13 × lineHeight + bottom`, lines `gap` apart
+   * — or exactly `fixedHeight` when set.
+   */
+  background?: TextBackgroundGeometryDTO | null;
+}
+
+export interface TextBackgroundGeometryDTO {
+  padding: { top: number; right: number; bottom: number; left: number };
+  gap: number;
+  fixedHeight: number | null;
 }
 
 /**
@@ -361,11 +374,15 @@ export type RenderRows = Record<string, RenderRow[]>;
  * A shape the designer opened up for RECOLOURING — one colour field. The
  * picked `#rrggbb` repaints its fill, its border or both (`target`), and is
  * sent as `shapeColors[id]` on render.
+ *
+ * `target: 'background'` is a TEXT's background („Pozadí textu“) instead:
+ * `id` = `<textInputId>:bg`, the frame is the text's frame; the pick repaints
+ * only the background behind the lines.
  */
 export interface ShapeInputDTO {
   id: string;
   name: string | null;
-  target: 'fill' | 'stroke' | 'both';
+  target: 'fill' | 'stroke' | 'both' | 'background';
   /** The designed colour — the "reset" swatch, = colorOptions[0]. */
   defaultColor: string;
   /** Swatches to offer (lowercase `#rrggbb`); the only accepted values unless `freeColor`. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ShapeInputDTO, TemplateVariantDTO } from '@/lib/social-export/api-types';
 import {
+  backgroundOwnerId,
   currentShapeColor,
   normalizeHexColor,
   resolveShapeLabel,
@@ -101,5 +102,14 @@ describe('shape helpers', () => {
     );
 
     expect(shapeColors).toEqual({ 'shape-1': '#c8102e' });
+  });
+});
+
+describe('text backgrounds (target "background")', () => {
+  it('names the owner text and labels the field as a background', () => {
+    const bg = makeShape({ id: 'text-1:bg', name: null, target: 'background' });
+    expect(backgroundOwnerId(bg)).toBe('text-1');
+    expect(backgroundOwnerId(makeShape())).toBeNull();
+    expect(resolveShapeLabel(bg, 0)).toBe('Barva pozadí 1');
   });
 });

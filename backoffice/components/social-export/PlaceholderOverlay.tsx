@@ -7,7 +7,7 @@ import PlaceholderBox from './PlaceholderBox';
 import PlaceholderTools from './PlaceholderTools';
 import { resolveInputLabel, isEditable, type InputFieldState } from '@/lib/social-export/field-rules';
 import { resolveImageLabel, type ImageSlotState } from '@/lib/social-export/field-rules-image';
-import { resolveShapeLabel } from '@/lib/social-export/shape-colors';
+import { backgroundOwnerId, resolveShapeLabel } from '@/lib/social-export/shape-colors';
 import { canvasToDisplay, type DisplayRect } from '@/lib/social-export/geometry';
 import { containerLabelOf, sheetOfField, type ContainerSheet } from '@/lib/social-export/container-sheets';
 import { deltas } from '@/lib/social-export/element-move';
@@ -279,6 +279,10 @@ export default function PlaceholderOverlay({
   // Recolourable shapes: a colour field, never hidable.
   (variant.shapeInputs ?? []).forEach((shape, index) => {
     if (!shape.frame || inactiveIds.has(shape.id)) return;
+    // A text's background shares the text's frame: a box of its own would
+    // cover the editable text's box — the side panel still lists it.
+    const owner = backgroundOwnerId(shape);
+    if (owner != null && variant.inputs.some((input) => input.id === owner && input.frame && isEditable(input))) return;
     items.push({
       key: `shape-${shape.id}`,
       kind: 'shape',

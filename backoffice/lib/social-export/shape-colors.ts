@@ -68,7 +68,12 @@ export function currentShapeColor(shape: ShapeInputDTO, state: ShapeColorState):
 
 /** Field label: the designer's layer name, else a numbered fallback. */
 export function resolveShapeLabel(shape: ShapeInputDTO, index: number): string {
-  return shape.name?.trim() || `Barva tvaru ${index + 1}`;
+  return shape.name?.trim() || (shape.target === 'background' ? `Barva pozadí ${index + 1}` : `Barva tvaru ${index + 1}`);
+}
+
+/** The text a `target: 'background'` field belongs to (`<textInputId>:bg`), else null. */
+export function backgroundOwnerId(shape: ShapeInputDTO): string | null {
+  return shape.target === 'background' && shape.id.endsWith(':bg') ? shape.id.slice(0, -3) : null;
 }
 
 /** Czech description of what a pick repaints. */
@@ -78,6 +83,8 @@ export function shapeTargetLabel(target: ShapeInputDTO['target']): string {
       return 'Mění barvu výplně';
     case 'stroke':
       return 'Mění barvu obrysu';
+    case 'background':
+      return 'Mění barvu pozadí textu';
     default:
       return 'Mění výplň i obrys';
   }
