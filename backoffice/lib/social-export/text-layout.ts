@@ -281,7 +281,8 @@ export function measureWrappedTextHeight(
   const fullLine = style.fontSize * FONT_SIZE_MULT * style.lineHeight;
   if (background) {
     const lane = background.padding.top + fullLine + background.padding.bottom;
-    return lane * lineCount + background.gap * (lineCount - 1);
+    // A negative gap overlaps the bars; a line still advances by ≥ 1 px.
+    return lane + Math.max(1, lane + background.gap) * (lineCount - 1);
   }
   const lastLine = style.fontSize * FONT_SIZE_MULT;
   return fullLine * (lineCount - 1) + lastLine;
@@ -481,7 +482,7 @@ function measureListStack(
   // padding, the background's gap replaces the leading, no fixed height.
   const background = style.background ?? null;
   const leading = background
-    ? Math.max(0, background.gap)
+    ? background.gap
     : Math.max(0, style.fontSize * FONT_SIZE_MULT * (style.lineHeight - 1));
   const itemWidth = background ? width : Math.max(10, width - indent);
   const withLeft = (left: number): TextStyleDTO => ({
@@ -494,6 +495,7 @@ function measureListStack(
   const itemStyle = background ? withLeft(background.padding.left + indent) : style;
 
   let y = 0;
+  let bottom = 0;
   let elements = 0;
   for (let b = 0; b < blocks.length; b += 1) {
     const block = blocks[b];
@@ -507,11 +509,14 @@ function measureListStack(
         block.type === 'p' ? paragraphStyle : itemStyle
       );
       if (height === null) return null;
-      y += height + leading;
+      bottom = Math.max(bottom, y + height);
+      // A negative background gap overlaps the elements (step ≥ 1 px).
+      y += background ? Math.max(1, height + leading) : height + leading;
       elements += 1;
     }
   }
-  return elements > 0 ? y - leading : y;
+  if (elements === 0) return y;
+  return background ? bottom : y - leading;
 }
 
 /**

@@ -196,6 +196,7 @@ export interface TextStyleDTO {
 
 export interface TextBackgroundGeometryDTO {
   padding: { top: number; right: number; bottom: number; left: number };
+  /** May be negative: the bars overlap. */
   gap: number;
   fixedHeight: number | null;
 }

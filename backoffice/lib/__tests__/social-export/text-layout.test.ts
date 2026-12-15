@@ -610,6 +610,22 @@ describe('computeTextLayout with list lines', () => {
     expect(frames['l'].height).toBeCloseTo(expected, 6);
   });
 
+  it('overlaps the elements by a negative background gap', () => {
+    const { measure } = recordingMeasure();
+    const background = {
+      padding: { top: 4, right: 4, bottom: 4, left: 4 },
+      gap: -6,
+      fixedHeight: null,
+    };
+    const variant = makeVariant({ inputs: [listInput({ textStyle: { ...STYLE, background } })] });
+    const { frames } = computeTextLayout(
+      variant,
+      { l: { value: 'ab\ncde\nf\ng', hidden: false, lines: ['p', 'ul', 'ul', 'p'] } },
+      measure
+    );
+    expect(frames['l'].height).toBeCloseTo(20 - 6 + 10 + 30 - 6 + 5 + 10 - 6 + 10 + 10, 6);
+  });
+
   it('re-joins consecutive paragraph lines into ONE paragraph block', () => {
     const { calls, measure } = recordingMeasure();
     const variant = makeVariant({ inputs: [listInput()] });
