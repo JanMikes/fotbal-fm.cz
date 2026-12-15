@@ -25,6 +25,8 @@ interface PlaceholderToolsProps {
   showEdit?: boolean;
   /** Extra tools after the pencil (the move handle). */
   extra?: ReactNode;
+  /** The pointer / keyboard focus entered (true) or left (false) the cluster. */
+  onPointed?: (pointed: boolean) => void;
 }
 
 /**
@@ -51,6 +53,7 @@ export default function PlaceholderTools({
   onToggleHidden,
   showEdit = true,
   extra = null,
+  onPointed,
 }: PlaceholderToolsProps) {
   // Dark hairline ring keeps the white pills legible on bright/white artwork
   // (mirrors the dual-outline trick on the dashed box). focus:ring swaps it for
@@ -61,6 +64,10 @@ export default function PlaceholderTools({
   return (
     <div
       data-pp-tools=""
+      onMouseEnter={() => onPointed?.(true)}
+      onMouseLeave={() => onPointed?.(false)}
+      onFocus={(event) => event.target.matches(':focus-visible') && onPointed?.(true)}
+      onBlur={() => onPointed?.(false)}
       className={`pointer-events-none absolute flex items-center gap-1 transition-opacity ${
         active
           ? 'z-30 opacity-100'

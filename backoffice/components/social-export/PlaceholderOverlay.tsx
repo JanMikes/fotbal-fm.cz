@@ -11,6 +11,7 @@ import { backgroundOwnerId, resolveShapeLabel } from '@/lib/social-export/shape-
 import { canvasToDisplay, type DisplayRect } from '@/lib/social-export/geometry';
 import { containerLabelOf, sheetOfField, type ContainerSheet } from '@/lib/social-export/container-sheets';
 import { deltas } from '@/lib/social-export/element-move';
+import { separateClusters, shiftOf, type Shift, type ToolCluster } from '@/lib/social-export/icon-placement';
 import type {
   ElementOffset,
   ElementOffsets,
@@ -94,6 +95,8 @@ interface OverlayItem {
   error?: boolean;
   /** Member of a container sheet: an outline only, the sheet owns the tools. */
   inSheet: boolean;
+  /** Designed size (canvas px²) — who yields when two tool clusters collide. */
+  area: number;
 }
 
 const TOOL = 30; // button diameter (px), matches PlaceholderTools
@@ -216,7 +219,15 @@ export default function PlaceholderOverlay({
   onOffsetChange,
 }: PlaceholderOverlayProps) {
   // The live drag of a move handle: that element's boxes follow it.
-  const [dragPreview, setDragPreview] = useState<{ id: string; offset: ElementOffset } | null>(null);
+  const [dragPreview, setDragPreview] = useState<{
+    id: string;
+    offset: ElementOffset;
+    /** The cluster shifts from before the drag: tools must not hop around the pointer. */
+    shifts: Record<string, Shift>;
+  } | null>(null);
+  // The cluster pointed at / focused: its box is drawn whatever the border
+  // toggle says — a cluster moved aside has no other tie to its element.
+  const [pointedKey, setPointedKey] = useState<string | null>(null);
 
   const committedMoves = useMemo(() => deltas(variant.containers, offsets), [variant.containers, offsets]);
   const previewMoves = useMemo(() => {
@@ -256,6 +267,7 @@ export default function PlaceholderOverlay({
       hovered: hovered?.kind === 'text' && hovered.id === input.id,
       error: overflowTree != null && input.containerId != null && overflowTree.has(input.containerId),
       inSheet: sheetOfField(sheets, input.id) != null,
+      area: input.frame.width * input.frame.height,
     });
   });
 
@@ -273,6 +285,7 @@ export default function PlaceholderOverlay({
       active: active?.kind === 'image' && active.id === input.id,
       hovered: hovered?.kind === 'image' && hovered.id === input.id,
       inSheet: sheetOfField(sheets, input.id) != null,
+      area: input.frame.width * input.frame.height,
     });
   });
 
@@ -295,6 +308,7 @@ export default function PlaceholderOverlay({
       active: active?.kind === 'shape' && active.id === shape.id,
       hovered: hovered?.kind === 'shape' && hovered.id === shape.id,
       inSheet: sheetOfField(sheets, shape.id) != null,
+      area: shape.frame.width * shape.frame.height,
     });
   });
 
@@ -342,6 +356,46 @@ export default function PlaceholderOverlay({
     })
     .filter((entry): entry is NonNullable<typeof entry> => entry != null);
 
+  const hasHandle = (id: string) => onOffsetChange != null && movableById.has(id);
+  const cluster = (key: string, rect: DisplayRect, buttons: number, area: number): ToolCluster => ({
+    key,
+    rect: {
+      ...clusterPosition(rect, buttons, stageWidth, stageHeight),
+      width: buttons * TOOL + (buttons - 1) * TOOL_GAP,
+      height: TOOL,
+    },
+    box: rect,
+    area,
+  });
+  const displayArea = (rect: DisplayRect) => (rect.width * rect.height) / (scale * scale || 1);
+  const clusters: ToolCluster[] = [
+    ...items
+      .filter((item) => !item.inSheet)
+      .map((item) =>
+        cluster(`tools-${item.key}`, item.rect, 1 + (hasHandle(item.id) ? 1 : 0) + (item.hidable ? 1 : 0), item.area)
+      ),
+    ...sheetBoxes.map((box) =>
+      cluster(
+        `sheet-tools-${box.sheet.id}`,
+        box.rect,
+        1 + (hasHandle(box.sheet.id) ? 1 : 0) + (box.sheet.hidable ? 1 : 0),
+        displayArea(box.rect)
+      )
+    ),
+    ...moveOnly.map(({ element, rect }) => cluster(`move-tools-${element.id}`, rect, 1, displayArea(rect))),
+  ];
+  const iconShifts = dragPreview?.shifts ?? separateClusters(clusters, stageWidth, stageHeight);
+  const toolsAt = (key: string) => {
+    const rect = clusters.find((entry) => entry.key === key)?.rect ?? { left: 0, top: 0 };
+    const { dx, dy } = shiftOf(iconShifts, key);
+    return {
+      left: rect.left + dx,
+      top: rect.top + dy,
+      onPointed: (pointed: boolean) =>
+        setPointedKey((current) => (pointed ? key : current === key ? null : current)),
+    };
+  };
+
   const moveHandle = (id: string, label: string) => {
     const element = movableById.get(id);
     if (!element || !onOffsetChange) return null;
@@ -352,7 +406,7 @@ export default function PlaceholderOverlay({
         scale={scale}
         offset={offsets[id] ?? { x: 0, y: 0 }}
         active={active?.kind === 'move' && active.id === id}
-        onPreview={(offset) => setDragPreview(offset ? { id, offset } : null)}
+        onPreview={(offset) => setDragPreview(offset ? { id, offset, shifts: iconShifts } : null)}
         onCommit={(offset) => onOffsetChange(id, offset.x === 0 && offset.y === 0 ? null : offset)}
         onOpen={() => onSelect({ kind: 'move', id })}
       />
@@ -400,7 +454,7 @@ export default function PlaceholderOverlay({
           sheet's own box carries the name + tools. A box being dragged is
           always shown. */}
       {items.map((item) =>
-        showBorders || item.active || item.hovered || item.error || dragging === item.id ? (
+        showBorders || item.active || item.hovered || item.error || dragging === item.id || pointedKey === `tools-${item.key}` ? (
           item.inSheet ? (
             <div
               key={`box-${item.key}`}
@@ -415,7 +469,7 @@ export default function PlaceholderOverlay({
               key={`box-${item.key}`}
               rect={item.rect}
               active={item.active || dragging === item.id}
-              hovered={item.hovered}
+              hovered={item.hovered || pointedKey === `tools-${item.key}`}
               readOnly={!item.editable}
               hidden={item.hidden}
               error={item.error}
@@ -426,7 +480,7 @@ export default function PlaceholderOverlay({
       )}
 
       {sheetBoxes.map((box) =>
-        showBorders || box.active || box.error || dragging === box.sheet.id ? (
+        showBorders || box.active || box.error || dragging === box.sheet.id || pointedKey === `sheet-tools-${box.sheet.id}` ? (
           <PlaceholderBox
             key={`sheet-${box.sheet.id}`}
             rect={box.rect}
@@ -439,7 +493,10 @@ export default function PlaceholderOverlay({
       )}
 
       {moveOnly.map(({ element, rect }) =>
-        showBorders || dragging === element.id || (active?.kind === 'move' && active.id === element.id) ? (
+        showBorders ||
+        dragging === element.id ||
+        pointedKey === `move-tools-${element.id}` ||
+        (active?.kind === 'move' && active.id === element.id) ? (
           <PlaceholderBox
             key={`move-${element.id}`}
             rect={rect}
@@ -479,13 +536,10 @@ export default function PlaceholderOverlay({
         .filter((item) => !item.inSheet)
         .map((item) => {
           const move = moveHandle(item.id, item.label);
-          const buttons = 1 + (move ? 1 : 0) + (item.hidable ? 1 : 0);
-          const { left, top } = clusterPosition(item.rect, buttons, stageWidth, stageHeight);
           return (
             <PlaceholderTools
               key={`tools-${item.key}`}
-              left={left}
-              top={top}
+              {...toolsAt(`tools-${item.key}`)}
               label={item.label}
               active={item.active}
               readOnly={!item.editable}
@@ -500,13 +554,10 @@ export default function PlaceholderOverlay({
 
       {sheetBoxes.map((box) => {
         const move = moveHandle(box.sheet.id, box.label);
-        const buttons = 1 + (move ? 1 : 0) + (box.sheet.hidable ? 1 : 0);
-        const { left, top } = clusterPosition(box.rect, buttons, stageWidth, stageHeight);
         return (
           <PlaceholderTools
             key={`sheet-tools-${box.sheet.id}`}
-            left={left}
-            top={top}
+            {...toolsAt(`sheet-tools-${box.sheet.id}`)}
             label={box.label}
             active={box.active}
             readOnly={false}
@@ -519,14 +570,12 @@ export default function PlaceholderOverlay({
         );
       })}
 
-      {moveOnly.map(({ element, rect }) => {
+      {moveOnly.map(({ element }) => {
         const label = element.name ?? 'Posunutelný prvek';
-        const { left, top } = clusterPosition(rect, 1, stageWidth, stageHeight);
         return (
           <PlaceholderTools
             key={`move-tools-${element.id}`}
-            left={left}
-            top={top}
+            {...toolsAt(`move-tools-${element.id}`)}
             label={label}
             active={active?.kind === 'move' && active.id === element.id}
             readOnly
