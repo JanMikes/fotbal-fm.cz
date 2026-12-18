@@ -38,5 +38,8 @@
   "strapi": {
     "uuid": "4677288f-6f3d-41ab-86df-619d95a087ae",
     "installId": "74fc1ead897bd4ee8d0e184b80e904391c4827a5d23cd74e7cee39d695ff15e3"
+  },
+  "overrides": {
+    "vite": "6.4.6"
   }
 }
