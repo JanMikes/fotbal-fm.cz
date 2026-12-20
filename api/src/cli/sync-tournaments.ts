@@ -16,7 +16,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { scrapeCompetitions, FACR_CLUBS, type FacrCompetition } from '../lib/facr.js';
+import { scrapeCompetitions, assertSomethingScraped, FACR_CLUBS, type FacrCompetition } from '../lib/facr.js';
 import { parseSeasonArg } from '../lib/cli-args.js';
 import { strapiGet, strapiPost, strapiPut } from '../lib/strapi.js';
 import { changedFields, relationIds } from '../lib/sync-diff.js';
@@ -101,6 +101,8 @@ async function main() {
         scraped.push(comp);
       }
     }
+
+    assertSomethingScraped(scraped.length, 'competitions');
 
     // Save to file so production deployments use fresh data
     const dataFilePath = path.join(__dirname, '../../data/tournaments.json');

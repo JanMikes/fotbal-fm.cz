@@ -169,6 +169,8 @@ All sync scripts require `FACR_EMAIL` and `FACR_PASSWORD` env vars (set in `comp
 
 **Seasons:** FAČR syncs scrape the *current* season by default (the pre-selected "Ročník" in FAČR IS; season 2026 = 2026/2027). Pass `--season 2025` to any FAČR sync/scrape script to target a specific season. Season is stored as the start year on tournaments, matches and standings. Standings sync only deletes stale rows within the competitions+seasons it scraped, so past-season tables are preserved.
 
+**When FAČR changes its pages** (last redesign 2026-12-15) the parsers in `api/src/lib/facr.ts` throw instead of returning nothing, and tournaments/standings fail when no club has any (July and August exempt), so `LilyCronJobFailed` fires. HTTP 403 on a standings page is normal: FAČR publishes none for the youngest categories.
+
 **Club subjects:** FAČR syncs scrape *all* club subjects listed in `FACR_CLUBS` (`api/src/lib/facr.ts`) and merge the results — currently FK Frýdek-Místek z.s. (8020091, youth) and FK Frýdek-Místek 1921 a.s. (8020601, Muži A/B since 2026/27). To add a subject, look up its internal id via `https://is.fotbal.cz/public/services/public-client.aspx?type=oddil&typ=1&query=<club number>` and append it to `FACR_CLUBS`.
 
 **Step 1: Sync tournaments (competitions) from FAČR**

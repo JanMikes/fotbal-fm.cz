@@ -19,7 +19,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { scrapeStandings, FACR_CLUBS, type FacrStanding } from '../lib/facr.js';
+import { scrapeStandings, assertSomethingScraped, FACR_CLUBS, type FacrStanding } from '../lib/facr.js';
 import { normalizeClubTeamName } from '../lib/team-name.js';
 import { parseSeasonArg } from '../lib/cli-args.js';
 import { strapiGet, strapiPost, strapiPut, strapiDelete } from '../lib/strapi.js';
@@ -116,6 +116,8 @@ async function main() {
         scraped.push(standing);
       }
     }
+
+    assertSomethingScraped(scraped.length, 'standings');
 
     // Save to file so production deployments use fresh data
     const dataFilePath = path.join(__dirname, '../../data/standings.json');

@@ -7,7 +7,7 @@
  *
  * Competition flow (steps 3-5):
  * 3. GET competitions page to get ASP.NET ViewState
- * 4. POST search with club number to get competition table
+ * 4. POST search with the club's internal id to get competition table
  * 5. Parse HTML table
  *
  * Player flow (steps 3-6):
@@ -18,6 +18,7 @@
  */
 
 const FACR_BASE = 'https://is.fotbal.cz';
+const COMPETITIONS_URL = `${FACR_BASE}/public/souteze/souteze-prehled/?sport=fotbal`;
 
 export interface FacrClub {
   /** Public club number (číslo klubu) */
@@ -229,63 +230,57 @@ export async function facrLogin(email: string, password: string): Promise<FacrSe
 
 // ---- Competitions ----
 
+/** Cells of every body row of a table, as raw HTML. */
+function tableBodyRows(tableHtml: string): string[][] {
+  const body = tableHtml.match(/<tbody[^>]*>([\s\S]*?)<\/tbody>/i)?.[1] ?? '';
+  return [...body.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map((row) =>
+    [...row[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((cell) => cell[1]),
+  );
+}
+
 /**
- * Parse the competitions HTML table into structured data.
+ * Parse the competitions table (redesign of 2026-12-15: one name cell holding the
+ * link, "<number> · <category> <organising body> <group>" and no season column).
+ * Throws on anything unexpected: "0 competitions" must mean the club has none.
  */
-function parseCompetitionsTable(html: string): FacrCompetition[] {
-  const competitions: FacrCompetition[] = [];
-
-  const tableMatch = html.match(/<table[^>]*id="[^"]*gridData[^"]*"[^>]*>([\s\S]*?)<\/table>/i);
-  if (!tableMatch) {
-    return competitions;
+export function parseCompetitionsTable(html: string): FacrCompetition[] {
+  // A search without a hit renders the form and no table at all.
+  if (/name="ctl00\$MainContent\$btnSearch"/.test(html) && !/gridData|souteze-detail/i.test(html)) {
+    return [];
   }
 
-  const tableHtml = tableMatch[1];
-
-  const rowRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
-  const rows: string[] = [];
-  let rowMatch;
-  while ((rowMatch = rowRegex.exec(tableHtml)) !== null) {
-    rows.push(rowMatch[1]);
+  const table = html.match(/<table[^>]*id="[^"]*gridData[^"]*"[^>]*>[\s\S]*?<\/table>/i)?.[0];
+  const total = html.match(/Zobrazeno\s+\d+\s*[-–]\s*(\d+)\s+z\s+(\d+)/);
+  if (!table || !total) {
+    throw new Error('FAČR competitions table not found — has the page changed?');
   }
 
-  for (let i = 1; i < rows.length; i++) {
-    const cellRegex = /<td[^>]*>([\s\S]*?)<\/td>/gi;
-    const cells: string[] = [];
-    let cellMatch;
-    while ((cellMatch = cellRegex.exec(rows[i])) !== null) {
-      const text = cellMatch[1]
-        .replace(/<[^>]*>/g, '')
-        .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"')
-        .replace(/&ndash;/g, '–')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      cells.push(text);
+  const competitions = tableBodyRows(table).map((cells): FacrCompetition => {
+    const uuid = cells[0]?.match(/souteze-detail\/\?req=([a-f0-9-]{36})/i)?.[1];
+    const name = cells[0]?.match(/<strong>([\s\S]*?)<\/strong>/i)?.[1];
+    const sub = stripHtml(cells[0]?.match(/<small[^>]*>([\s\S]*?)<\/small>/i)?.[1] ?? '');
+    const number = sub.match(/^(\d{4}\d{3}\S+)/)?.[1];
+    const { code, season } = parseCompetitionNumber(number ?? '');
+    if (cells.length < 6 || !uuid || !name || !number || !code || !season) {
+      throw new Error(`FAČR competitions table has an unreadable row: ${stripHtml(cells.join(' ')).slice(0, 200)}`);
     }
 
-    if (cells.length >= 9) {
-      // Extract UUID from detail link in the name column
-      const linkMatch = rows[i].match(/detail-souteze\.aspx\?req=([a-f0-9-]+)/i);
-      const facrUuid = linkMatch ? linkMatch[1] : '';
+    return {
+      facrId: number,
+      facrUuid: uuid,
+      name: stripHtml(name),
+      code: stripHtml(cells[1]),
+      categoryLetter: stripHtml(cells[2]),
+      level: parseInt(stripHtml(cells[3]), 10) || 0,
+      group: stripHtml(cells[4]),
+      type: sub.slice(number.length).replace(/^\s*·\s*/, ''),
+      organizingBody: stripHtml(cells[5]),
+      season,
+    };
+  });
 
-      competitions.push({
-        facrId: cells[0],
-        facrUuid,
-        name: cells[1],
-        code: cells[2],
-        categoryLetter: cells[3],
-        level: parseInt(cells[4], 10) || 0,
-        group: cells[5],
-        type: cells[6],
-        organizingBody: cells[7],
-        season: parseInt(cells[8], 10) || 0,
-      });
-    }
+  if (competitions.length !== Number(total[2])) {
+    throw new Error(`FAČR lists ${total[2]} competitions but ${competitions.length} were read — has paging been added?`);
   }
 
   return competitions;
@@ -305,62 +300,50 @@ export async function scrapeCompetitions(
 
   // Step 3: GET competitions page to get ViewState
   console.log('[FAČR] Step 3: Fetching competitions page...');
-  const pageRes = await fetch(
-    `${FACR_BASE}/public/souteze/prehled-soutezi.aspx?sport=fotbal`,
-    {
-      headers: { Cookie: `access_token=${accessToken}; ${jar.toString()}` },
-      redirect: 'follow',
-    },
-  );
+  const cookie = () => `access_token=${accessToken}; ${jar.toString()}`;
+  const pageRes = await fetch(COMPETITIONS_URL, { headers: { Cookie: cookie() } });
+  if (!pageRes.ok) {
+    throw new Error(`FAČR competitions page failed: ${pageRes.status}`);
+  }
   jar.addFromResponse(pageRes);
   const pageHtml = await pageRes.text();
 
-  const viewState = extractFormField(pageHtml, '__VIEWSTATE');
-  const viewStateGenerator = extractFormField(pageHtml, '__VIEWSTATEGENERATOR');
-  const eventValidation = extractFormField(pageHtml, '__EVENTVALIDATION');
-
-  if (!viewState) {
+  if (!extractFormField(pageHtml, '__VIEWSTATE')) {
     throw new Error('Failed to extract __VIEWSTATE from competitions page');
   }
 
   const rocnik = resolveRocnikValue(pageHtml, seasonYear);
 
-  // Step 4: POST search with club number
+  // Step 4: POST search with the club
   console.log(`[FAČR] Step 4: Searching competitions for ${club.name} (ročník ${rocnik}${seasonYear ? ` = ${seasonYear}` : ' = current'})...`);
+  const clubBox = 'ctl00$MainContent$OddilBoxClenem$';
   const formData = new URLSearchParams({
-    __EVENTTARGET: 'ctl00$MainContent$btnSearch',
-    __EVENTARGUMENT: '',
-    __LASTFOCUS: '',
-    __VIEWSTATE: viewState,
-    __VIEWSTATEGENERATOR: viewStateGenerator,
-    __EVENTVALIDATION: eventValidation,
-    'ctl00$TopMenu$listChangeSport': '1',
-    'ctl00$MainContent$listSearchDruhSouteze': '0',
-    'ctl00$MainContent$bxOrgJednotka$txtNazevOrgJednotky': '',
-    'ctl00$MainContent$bxOrgJednotka$hidIdOrgJednotky': '',
-    'ctl00$MainContent$bxOrgJednotka$txtOrgJednotkyParam': '',
-    'ctl00$MainContent$OddilBoxClenem$txtCisloKlubu': club.number,
-    'ctl00$MainContent$OddilBoxClenem$txtNazevKlubu': club.name,
-    'ctl00$MainContent$OddilBoxClenem$hidIdKlubu': club.internalId,
-    'ctl00$MainContent$OddilBoxClenem$hidTypSportu': club.internalId,
-    'ctl00$MainContent$txtSearchNazev': '',
+    __VIEWSTATE: extractFormField(pageHtml, '__VIEWSTATE'),
+    __VIEWSTATEGENERATOR: extractFormField(pageHtml, '__VIEWSTATEGENERATOR'),
+    __EVENTVALIDATION: extractFormField(pageHtml, '__EVENTVALIDATION'),
+    [`${clubBox}listKluby`]: club.internalId,
+    [`${clubBox}hidIdKlubu`]: club.internalId,
+    [`${clubBox}hidText`]: `${club.number} - ${club.name}`,
     'ctl00$MainContent$listSearchRocnik': rocnik,
+    'ctl00$MainContent$listSearchOrgJednotka': '0',
+    'ctl00$MainContent$listSearchDruhSouteze': '0',
+    'ctl00$MainContent$txtSearchNazev': '',
     'ctl00$MainContent$txtSearchKod': '',
     'ctl00$MainContent$txtSearchCislo': '',
+    'ctl00$MainContent$btnSearch': 'Hledej',
   });
 
-  const searchRes = await fetch(
-    `${FACR_BASE}/public/souteze/prehled-soutezi.aspx?sport=fotbal`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Cookie: `access_token=${accessToken}; ${jar.toString()}`,
-      },
-      body: formData.toString(),
-      redirect: 'follow',
-    },
-  );
+  const searchRes = await fetch(COMPETITIONS_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: cookie() },
+    body: formData.toString(),
+    // A redirect turns the POST into a GET and loses the search: that is how the
+    // redesign of 2026-12-15 became "0 competitions" for five days.
+    redirect: 'error',
+  });
+  if (!searchRes.ok) {
+    throw new Error(`FAČR competitions search failed: ${searchRes.status}`);
+  }
 
   const resultHtml = await searchRes.text();
 
@@ -375,57 +358,56 @@ export async function scrapeCompetitions(
 // ---- Standings ----
 
 /**
- * Parse the "Tabulka celková" HTML table from a competition standings page.
+ * Parse the overall table of a competition: the first of the page (the rest are
+ * home/away, halves, last 5/10/15 matches). Columns are found by heading, because
+ * some competitions carry extra ones (shootouts, form).
  */
-function parseStandingsTable(html: string): FacrStandingRow[] {
-  const rows: FacrStandingRow[] = [];
-
-  // Find the "Tabulka celková" heading, then the first table after it
-  const celkovaIdx = html.indexOf('Tabulka celkov');
-  if (celkovaIdx === -1) return rows;
-
-  // Find the first <table class='vysledky-tabulky'> after the heading (note: single quotes in HTML)
-  const afterHeading = html.substring(celkovaIdx);
-  const tableMatch = afterHeading.match(/<table[^>]*class=['"]vysledky-tabulky['"][^>]*>([\s\S]*?)<\/table>/i);
-  if (!tableMatch) return rows;
-
-  const tableHtml = tableMatch[1];
-
-  // The HTML has malformed <tr> tags (unclosed rows), so instead of matching
-  // <tr>...</tr>, we find all <td> groups between <tr markers.
-  // Split by <tr to get segments, then extract <td> cells from each.
-  const segments = tableHtml.split(/<tr[^>]*>/i);
-
-  for (const segment of segments) {
-    const cellRegex = /<td[^>]*>([\s\S]*?)<\/td>/gi;
-    const cells: string[] = [];
-    let cellMatch;
-    while ((cellMatch = cellRegex.exec(segment)) !== null) {
-      cells.push(stripHtml(cellMatch[1]));
-    }
-
-    // 8 columns: Rk., Družstvo, Záp., +, 0, -, Skóre, Body
-    if (cells.length >= 8) {
-      // Parse score "45:17" into goalsFor and goalsAgainst
-      const scoreParts = cells[6].split(':');
-      const goalsFor = parseInt(scoreParts[0], 10) || 0;
-      const goalsAgainst = parseInt(scoreParts[1], 10) || 0;
-
-      rows.push({
-        position: parseInt(cells[0], 10) || rows.length + 1,
-        teamName: cells[1].trim(),
-        matchesPlayed: parseInt(cells[2], 10) || 0,
-        wins: parseInt(cells[3], 10) || 0,
-        draws: parseInt(cells[4], 10) || 0,
-        losses: parseInt(cells[5], 10) || 0,
-        goalsFor,
-        goalsAgainst,
-        points: parseInt(cells[7], 10) || 0,
-      });
-    }
+export function parseStandingsTable(html: string): FacrStandingRow[] {
+  const table = html.match(/<table[^>]*class=['"][^'"]*\bvysledky-tabulky\b[^'"]*['"][^>]*>[\s\S]*?<\/table>/i)?.[0];
+  if (!table) {
+    throw new Error('standings table not found — has the page changed?');
   }
 
-  return rows;
+  const headings = [...table.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)].map((th) => stripHtml(th[1]));
+  const column = (heading: string): number => {
+    const index = headings.indexOf(heading);
+    if (index === -1) {
+      throw new Error(`standings table has no column "${heading}" (${headings.join(', ')})`);
+    }
+    return index;
+  };
+  const columns = {
+    position: column('#'),
+    team: column('Družstvo'),
+    played: column('Záp.'),
+    wins: column('V'),
+    draws: column('R'),
+    losses: column('P'),
+    score: column('Skóre'),
+    points: column('Body'),
+  };
+
+  return tableBodyRows(table).map((cells, i) => {
+    const text = (index: number) => stripHtml(cells[index] ?? '');
+    const number = (index: number) => parseInt(text(index), 10) || 0;
+    const teamName = stripHtml(cells[columns.team]?.match(/class="tab-tym-nazev"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? '');
+    const score = text(columns.score).match(/^(\d+)\s*:\s*(\d+)$/);
+    if (!teamName || !score) {
+      throw new Error(`standings table has an unreadable row: ${stripHtml(cells.join(' ')).slice(0, 200)}`);
+    }
+
+    return {
+      position: number(columns.position) || i + 1,
+      teamName,
+      matchesPlayed: number(columns.played),
+      wins: number(columns.wins),
+      draws: number(columns.draws),
+      losses: number(columns.losses),
+      goalsFor: Number(score[1]),
+      goalsAgainst: Number(score[2]),
+      points: number(columns.points),
+    };
+  });
 }
 
 /**
@@ -446,6 +428,7 @@ export async function scrapeStandings(
   const { accessToken, jar } = await facrLogin(email, password);
 
   const standings: FacrStanding[] = [];
+  const failures: string[] = [];
 
   for (let i = 0; i < competitions.length; i++) {
     const comp = competitions[i];
@@ -457,34 +440,43 @@ export async function scrapeStandings(
     console.log(`[FAČR]   [${i + 1}/${competitions.length}] ${comp.name} (${comp.code})`);
 
     try {
-      const url = `${FACR_BASE}/public/souteze/tabulky-souteze.aspx?req=${comp.facrUuid}`;
+      const url = `${FACR_BASE}/public/souteze/souteze-tabulky/?req=${comp.facrUuid}&sport=fotbal`;
       const res = await fetch(url, {
         headers: { Cookie: `access_token=${accessToken}; ${jar.toString()}` },
-        redirect: 'follow',
       });
-      const html = await res.text();
 
-      const rows = parseStandingsTable(html);
-      if (rows.length > 0) {
-        standings.push({
-          competitionCode: comp.code,
-          season: comp.season,
-          facrUuid: comp.facrUuid,
-          rows,
-        });
-        console.log(`[FAČR]     Found ${rows.length} teams in standings`);
+      if (res.status === 403) {
+        // FAČR publishes no tables for the youngest categories.
+        console.log(`[FAČR]     No standings published`);
+      } else if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
       } else {
-        console.log(`[FAČR]     No standings table found`);
+        const rows = parseStandingsTable(await res.text());
+        if (rows.length > 0) {
+          standings.push({
+            competitionCode: comp.code,
+            season: comp.season,
+            facrUuid: comp.facrUuid,
+            rows,
+          });
+        }
+        console.log(`[FAČR]     Found ${rows.length} teams in standings`);
       }
     } catch (err) {
       console.warn(`[FAČR]     Failed to scrape standings: ${err}`);
+      failures.push(`${comp.name}: ${err instanceof Error ? err.message : err}`);
     }
 
     // Small delay to avoid overwhelming the server
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
 
-  console.log(`[FAČR] Scraped standings for ${standings.length} competitions`);
+  // One table missing for a moment is caught up by the next run; nothing but failures is an outage.
+  if (failures.length > 0 && standings.length === 0) {
+    throw new Error(`FAČR standings: all ${failures.length} tables failed (${failures[0]})`);
+  }
+
+  console.log(`[FAČR] Scraped standings for ${standings.length} competitions, ${failures.length} failed`);
   return standings;
 }
 
@@ -778,6 +770,8 @@ export async function scrapeMatchesXlsx(
 function stripHtml(html: string): string {
   return html
     .replace(/<[^>]*>/g, '')
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&middot;/g, '·')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
@@ -1095,4 +1089,15 @@ export async function scrapePlayers(
 
   console.log(`[FAČR] Scraped ${players.length} players with details`);
   return { players, cookie: `access_token=${accessToken}; ${jar.toString()}` };
+}
+
+/**
+ * Fail a sync that scraped nothing. July and August are exempt: FAČR opens the new
+ * season before its competitions and tables exist.
+ */
+export function assertSomethingScraped(count: number, what: string, now: Date = new Date()): void {
+  const isOffSeason = now.getMonth() === 6 || now.getMonth() === 7;
+  if (count === 0 && !isOffSeason) {
+    throw new Error(`FAČR returned no ${what} for any club — has the page changed?`);
+  }
 }

@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { parseRocnikOptions, resolveRocnikValue, getSeasonStartDate, parsePhotoUrl } from '../../lib/facr.js';
+import {
+  assertSomethingScraped, getSeasonStartDate, parseCompetitionsTable, parsePhotoUrl,
+  parseRocnikOptions, parseStandingsTable, resolveRocnikValue,
+} from '../../lib/facr.js';
 import { parseSeasonArg } from '../../lib/cli-args.js';
 
 const ROCNIK_HTML = `
@@ -101,5 +104,84 @@ describe('parsePhotoUrl', () => {
 
   it('returns null when the player has no photo', () => {
     expect(parsePhotoUrl('<div class="overview__profile"></div>')).toBeNull();
+  });
+});
+
+// Shortened copies of real pages, fetched 2026-12-20 (after the redesign of 2026-12-15).
+const SEARCH_BUTTON = '<input type="submit" name="ctl00$MainContent$btnSearch" value="Hledej" id="btnSearch" />';
+const competitionRow = (uuid: string, number: string, code: string) => `<tr>
+  <td class="souteze-prehled__nazev"> <strong><a href='https://is.fotbal.cz/public/souteze/souteze-detail/?req=${uuid}&sport=fotbal'>2.MSDL st.</a></strong>
+    <small class="text-muted souteze-prehled__sub">${number} &middot; Neurčeno Ř&#237;d&#237;c&#237; komise pro Moravu skupina A</small> </td>
+  <td class="text-center souteze-prehled__nowrap"> <span class="badge">${code}</span> </td>
+  <td class="text-center">C</td><td class="text-center">1</td><td class="text-center">A</td>
+  <td>Ř&#237;d&#237;c&#237; komise pro Moravu</td>
+  <td class="souteze-prehled__akce"><a href="https://is.fotbal.cz/public/souteze/souteze-tabulky/?req=${uuid}&sport=fotbal">Tabulky</a></td></tr>`;
+const competitionsPage = (total: number, rows: string) => `${SEARCH_BUTTON}
+  <table class="table" cellspacing="0" rules="all" border="1" id="MainContent_gridData">
+  <thead> <tr> <th>Soutěž</th><th>Kód</th><th>Kategorie</th><th>Úroveň</th><th>Skupina</th><th>Org. jednotka</th><th>Akce</th> </tr> </thead>
+  <tbody>${rows}</tbody></table><p>Zobrazeno 1 - ${total} z ${total}</p>`;
+
+describe('parseCompetitionsTable', () => {
+  const row = competitionRow('e289ed46-8e9e-4358-a5f9-26d7d7823c35', '2026003C1A', 'C1A');
+
+  it('reads a competition', () => {
+    expect(parseCompetitionsTable(competitionsPage(1, row))).toEqual([{
+      facrId: '2026003C1A',
+      facrUuid: 'e289ed46-8e9e-4358-a5f9-26d7d7823c35',
+      name: '2.MSDL st.',
+      code: 'C1A',
+      categoryLetter: 'C',
+      level: 1,
+      group: 'A',
+      type: 'Neurčeno Řídící komise pro Moravu skupina A',
+      organizingBody: 'Řídící komise pro Moravu',
+      season: 2026,
+    }]);
+  });
+
+  it('knows a search without a hit from a page it cannot read', () => {
+    expect(parseCompetitionsTable(`<form>${SEARCH_BUTTON}</form>`)).toEqual([]);
+    expect(() => parseCompetitionsTable('<html>Přihlášení</html>')).toThrow(/has the page changed/);
+  });
+
+  it('throws when rows are missing or unreadable', () => {
+    expect(() => parseCompetitionsTable(competitionsPage(2, row))).toThrow(/2 competitions but 1/);
+    expect(() => parseCompetitionsTable(competitionsPage(1, '<tr><td>jinak</td></tr>'))).toThrow(/unreadable row/);
+  });
+});
+
+describe('parseStandingsTable', () => {
+  const heads = (extra: string) => `<thead><tr><th title="Pořadí">#</th><th>Družstvo</th><th>Záp.</th><th class="tab-skupina">V</th><th>R</th><th>P</th><th>Skóre</th><th>±</th>${extra}<th>Body</th><th>Forma</th></tr></thead>`;
+  const team = (extra: string) => `<tr><td class='tab-item-cislo'><span class="tab-poradi tab-poradi-1">1</span></td>
+    <td class="tab-item-druzstvo"><div class="tab-tym"><img class="tym-logo" src="x.jpg" alt="" /><span class="tab-tym-nazev"><a href="#">Fr&#253;dek-M&#237;stek</a></span><a class="tab-utkani-odkaz" href="#" title="Utkání družstva"><i></i></a></div></td>
+    <td class='tab-item-zapasu'>15</td><td class='tab-item-plus'>13</td><td class='tab-item-nula'>2</td><td class='tab-item-minus tab-nula'>0</td>
+    <td class='tab-item-skore tab-skupina'>57<span>:</span>14</td><td class="tab-item-rozdil">+43</td>${extra}<td class='tab-item-body'>41</td>
+    <td class="tab-item-forma"><span class="tab-forma-vyhra" title="Výhra: Hodonín – JIHLAVA 1:7">V</span></td></tr>`;
+  const table = (extraHead = '', extraCell = '') =>
+    `<table class="table table-hover vysledky-tabulky">${heads(extraHead)}<tbody>${team(extraCell)}</tbody></table>`;
+  const expected = [{
+    position: 1, teamName: 'Frýdek-Místek', matchesPlayed: 15, wins: 13, draws: 2, losses: 0,
+    goalsFor: 57, goalsAgainst: 14, points: 41,
+  }];
+
+  it('reads the first table of the page', () => {
+    expect(parseStandingsTable(table() + table().replace('>57<', '>30<'))).toEqual(expected);
+  });
+
+  it('finds the columns by their heading', () => {
+    expect(parseStandingsTable(table('<th>VP</th><th>PP</th>', '<td>7</td><td>8</td>'))).toEqual(expected);
+  });
+
+  it('throws when there is no table or a column is gone', () => {
+    expect(() => parseStandingsTable('<html></html>')).toThrow(/not found/);
+    expect(() => parseStandingsTable(table().replace('>Body<', '>B<'))).toThrow(/no column "Body"/);
+  });
+});
+
+describe('assertSomethingScraped', () => {
+  it('fails an empty scrape during the season only', () => {
+    expect(() => assertSomethingScraped(0, 'standings', new Date('2026-12-20T12:00:00Z'))).toThrow(/no standings/);
+    expect(() => assertSomethingScraped(0, 'standings', new Date('2026-07-15T12:00:00Z'))).not.toThrow();
+    expect(() => assertSomethingScraped(1, 'standings', new Date('2026-12-20T12:00:00Z'))).not.toThrow();
   });
 });
