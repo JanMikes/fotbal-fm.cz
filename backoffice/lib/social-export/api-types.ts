@@ -340,7 +340,7 @@ export interface MoveRangeDTO {
  * An element the user may MOVE (WBoost 2026-11): a text (locked ones too), a
  * shape, a decorative image or a whole top-level container. Send
  * `offsets[id] = { x, y }` clamped to `range` (the server's own bound);
- * `limits` (designer max per direction, null = anywhere on the artwork) is
+ * `limits` (designer max per direction, null = no limit) is
  * informational. `frame` is the DESIGNED box — draw it at `frame + offset`.
  */
 export interface MovableElementDTO {
@@ -352,6 +352,8 @@ export interface MovableElementDTO {
   horizontal: boolean;
   limits: { up: number | null; down: number | null; left: number | null; right: number | null };
   range: MoveRangeDTO;
+  /** May leave the canvas completely (WBoost 2026-12-22); absent = older API, stays on it. */
+  offCanvas?: boolean;
   /** A container's member ids (they move with it). */
   memberIds: string[];
 }

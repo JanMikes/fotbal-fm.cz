@@ -38,7 +38,7 @@ describe('element-move parity with WBoost', () => {
   });
 
   it('clamp', () => {
-    expect(results.clamp).toHaveLength(150);
+    expect(results.clamp).toHaveLength(210);
     expect(
       cases.clamp.map((c) =>
         clamp(c.allowance, c.x as number, c.y as number, c.frame as never, c.width as number, c.height as number)

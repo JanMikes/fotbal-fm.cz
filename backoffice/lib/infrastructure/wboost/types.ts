@@ -234,6 +234,7 @@ export interface WboostRawMovableElement {
   horizontal: boolean;
   limits: { up: number | null; down: number | null; left: number | null; right: number | null };
   range: { minX: number; maxX: number; minY: number; maxY: number };
+  offCanvas?: boolean;
   memberIds: string[];
 }
 

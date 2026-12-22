@@ -22,6 +22,8 @@ export interface MoveAllowance {
   maxDown: number | null;
   maxLeft: number | null;
   maxRight: number | null;
+  /** Present only when the designer keeps the element on the canvas. */
+  offCanvas?: false;
 }
 
 /** The designed axis-aligned box in the core's own field names. */
@@ -59,6 +61,7 @@ export function normalize(raw: unknown): MoveAllowance | null {
     maxDown: vertical ? maxOrNull(source.maxDown) : null,
     maxLeft: horizontal ? maxOrNull(source.maxLeft) : null,
     maxRight: horizontal ? maxOrNull(source.maxRight) : null,
+    ...(source.offCanvas === false ? { offCanvas: false as const } : {}),
   };
 }
 
@@ -74,23 +77,31 @@ export function scale(raw: unknown, rx: number, ry: number): MoveAllowance | nul
     maxDown: by(allowance.maxDown, ry),
     maxLeft: by(allowance.maxLeft, rx),
     maxRight: by(allowance.maxRight, rx),
+    ...(allowance.offCanvas === false ? { offCanvas: false as const } : {}),
   };
 }
 
-/** Allowed offset range relative to the designed position (an unlimited side = up to the canvas edge). */
+/** Allowed offset range relative to the designed position (an unlimited side = completely off the canvas; with `offCanvas: false` every side stops at its edge). */
 export function bounds(raw: unknown, frame: MoveFrame, canvasWidth: number, canvasHeight: number): MoveRangeDTO {
   const allowance = normalize(raw);
   let minX = 0;
   let maxX = 0;
   let minY = 0;
   let maxY = 0;
+  const onCanvas = allowance?.offCanvas === false;
+  // `inside` = px until the box touches that edge, `size` = px more until it is past it.
+  const reach = (max: number | null, inside: number, size: number): number => {
+    const room = Math.max(0, onCanvas ? inside : inside + size);
+    if (max === null) return room;
+    return onCanvas ? Math.min(max, room) : max;
+  };
   if (allowance?.horizontal) {
-    minX = -(allowance.maxLeft !== null ? allowance.maxLeft : Math.max(0, frame.left));
-    maxX = allowance.maxRight !== null ? allowance.maxRight : Math.max(0, canvasWidth - (frame.left + frame.width));
+    minX = -reach(allowance.maxLeft, frame.left, frame.width);
+    maxX = reach(allowance.maxRight, canvasWidth - (frame.left + frame.width), frame.width);
   }
   if (allowance?.vertical) {
-    minY = -(allowance.maxUp !== null ? allowance.maxUp : Math.max(0, frame.top));
-    maxY = allowance.maxDown !== null ? allowance.maxDown : Math.max(0, canvasHeight - (frame.top + frame.height));
+    minY = -reach(allowance.maxUp, frame.top, frame.height);
+    maxY = reach(allowance.maxDown, canvasHeight - (frame.top + frame.height), frame.height);
   }
   return { minX: round2(minX), maxX: round2(maxX), minY: round2(minY), maxY: round2(maxY) };
 }

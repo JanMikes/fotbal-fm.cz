@@ -343,6 +343,40 @@ describe('computeTextFrames', () => {
     expect(layout.overflows).toEqual([{ containerId: 'p', overflowPx: 30 }]);
   });
 
+  it('a container the user moved off the page is no overflow, unless it must stay on it', () => {
+    const base = makeVariant({
+      inputs: [
+        makeInput({ id: 'm1', containerId: 'c', frame: frame(0, 100, 200, 40), textStyle: STYLE }),
+        makeInput({ id: 'm2', containerId: 'c', frame: frame(0, 150, 200, 30), textStyle: STYLE }),
+        makeInput({ id: 'f1', containerId: 'below', frame: frame(0, 200, 200, 20), textStyle: STYLE }),
+      ],
+      containers: [
+        { id: 'c', maxHeight: 200, y: 100, memberInputIds: ['m1', 'm2'] },
+        { id: 'below', maxHeight: 200, y: 200, memberInputIds: ['f1'], follows: { containerId: 'c', gap: 20 } },
+      ],
+    });
+    const state = { m1: { value: '', hidden: false }, m2: { value: '', hidden: false }, f1: { value: '', hidden: false } };
+    const moved = (offCanvas: boolean) =>
+      computeTextLayout(
+        {
+          ...base,
+          movableElements: [
+            {
+              id: 'c', kind: 'container', name: null, frame: frame(0, 100, 200, 80), vertical: true, horizontal: false,
+              limits: { up: null, down: null, left: null, right: null },
+              range: { minX: 0, maxX: 0, minY: -180, maxY: 9000 }, offCanvas, memberIds: ['m1', 'm2'],
+            },
+          ],
+        },
+        state,
+        measureByLength,
+        { offsets: { c: { x: 0, y: base.height } } }
+      ).overflows;
+    // The attached block goes with it.
+    expect(moved(true)).toEqual([]);
+    expect(moved(false).map((o) => o.containerId).sort()).toEqual(['below', 'c']);
+  });
+
   it('sibling push: a growing top-level container pushes the one below it', () => {
     const variant = makeVariant({
       inputs: [

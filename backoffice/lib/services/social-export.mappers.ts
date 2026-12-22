@@ -140,6 +140,7 @@ function mapMovableElement(raw: NonNullable<WboostRawVariant['movableElements']>
       minY: raw.range?.minY ?? 0,
       maxY: raw.range?.maxY ?? 0,
     },
+    ...(raw.offCanvas !== undefined ? { offCanvas: raw.offCanvas === true } : {}),
     memberIds: raw.memberIds ?? [],
   };
 }

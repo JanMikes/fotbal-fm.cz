@@ -666,6 +666,8 @@ export function computeTextLayout(
     extRight: number;
     /** Sibling collision-push offset resolved over the measured roots. */
     rootDelta: number;
+    /** Px the user moved this root (or the one it follows) down off the page. */
+    movedDown: number;
     /** Every flow item hidden (set by measureNode). */
     hidden: boolean;
     /** End of the flow BEFORE the minHeight floor (set by measureNode). */
@@ -724,6 +726,7 @@ export function computeTextLayout(
       extLeft,
       extRight,
       rootDelta: 0,
+      movedDown: 0,
       hidden: false,
       flowBottom: items[0].designedTop,
     };
@@ -852,6 +855,13 @@ export function computeTextLayout(
     }
   }
 
+  // The user's own move past the bottom edge is not overflow (WBoost
+  // container_layout.js `movedDown`) — when the element may leave the canvas.
+  const movedDownOf = (id: string): number =>
+    variant.movableElements?.find((element) => element.id === id)?.offCanvas === true
+      ? Math.max(0, options.offsets?.[id]?.y ?? 0)
+      : 0;
+
   const placed: FlowNode[] = [];
   const placedSet = new Set<FlowNode>();
   const place = (node: FlowNode): void => {
@@ -879,6 +889,7 @@ export function computeTextLayout(
       delta = Math.max(0, delta);
     }
     node.rootDelta = delta;
+    node.movedDown = target ? target.movedDown : movedDownOf(node.container.id);
     placed.push(node);
   };
   [...rootNodes].sort((a, b) => a.anchorTop - b.anchorTop).forEach(place);
@@ -913,7 +924,7 @@ export function computeTextLayout(
       normalizeGap(node.container.spaceAfter) ?? 0;
     const overflowPx = Math.max(
       finalBottom - (node.anchorTop + delta + node.container.maxHeight),
-      finalBottom - (variant.height - clearance)
+      finalBottom - node.movedDown - (variant.height - clearance)
     );
     if (overflowPx > 0.5) {
       overflows.push({
