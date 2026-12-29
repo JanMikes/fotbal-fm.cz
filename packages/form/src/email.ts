@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import type SMTPTransport from 'nodemailer/lib/smtp-transport';
 
 export interface SmtpConfig {
@@ -18,10 +18,10 @@ export interface EmailOptions {
   attachments?: { filename: string; content: Buffer }[];
 }
 
-let transporter: nodemailer.Transporter | null = null;
+let transporter: Transporter | null = null;
 let currentConfigKey = '';
 
-function getTransporter(config: SmtpConfig): nodemailer.Transporter {
+function getTransporter(config: SmtpConfig): Transporter {
   const configKey = `${config.host}:${config.port}:${config.user}`;
 
   if (!transporter || configKey !== currentConfigKey) {

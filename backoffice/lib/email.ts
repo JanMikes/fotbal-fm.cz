@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import type SMTPTransport from 'nodemailer/lib/smtp-transport';
 import * as Sentry from '@sentry/nextjs';
 import { config, isDevelopment } from './config';
@@ -10,12 +10,12 @@ export interface EmailOptions {
   additionalRecipients?: string[];
 }
 
-let transporter: nodemailer.Transporter | null = null;
+let transporter: Transporter | null = null;
 
 /**
  * Get or create the email transporter (singleton)
  */
-function getTransporter(): nodemailer.Transporter {
+function getTransporter(): Transporter {
   if (!transporter) {
     const transportConfig: SMTPTransport.Options = {
       host: config.SMTP_HOST,
