@@ -15,9 +15,9 @@
     "upgrade:dry": "npx @strapi/upgrade latest --dry"
   },
   "dependencies": {
-    "@strapi/plugin-users-permissions": "5.61.1",
-    "@strapi/provider-email-nodemailer": "5.61.1",
-    "@strapi/strapi": "5.61.1",
+    "@strapi/plugin-users-permissions": "5.68.0",
+    "@strapi/provider-email-nodemailer": "5.68.0",
+    "@strapi/strapi": "5.68.0",
     "ioredis": "^5.6.1",
     "pg": "8.8.0",
     "react": "^18.0.0",
@@ -38,8 +38,5 @@
   "strapi": {
     "uuid": "4677288f-6f3d-41ab-86df-619d95a087ae",
     "installId": "74fc1ead897bd4ee8d0e184b80e904391c4827a5d23cd74e7cee39d695ff15e3"
-  },
-  "overrides": {
-    "vite": "6.4.6"
   }
 }
