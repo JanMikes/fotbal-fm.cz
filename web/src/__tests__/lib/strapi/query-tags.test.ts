@@ -159,7 +159,7 @@ const SAMPLES: { [K in keyof typeof QUERIES]: Parameters<(typeof QUERIES)[K]> } 
   getUpcomingMatches: ['muzi-a', 3, '2026-10-06'],
   getFinishedMatches: ['muzi-a', 3],
   getAllMatchesByCategory: ['muzi-a'],
-  getClubMatches: [{ categorySlug: 'muzi-a', season: 2026, homeAway: 'home', page: 2 }],
+  getClubMatches: [{ categorySlug: 'muzi-a', season: 2026, homeAway: 'home', half: 'jaro', status: { filter: 'odehrane', day: '2026-10-06' }, page: 2 }],
   getAvailableSeasons: [],
   getPlayersByCategory: ['muzi-a'],
   getNavigation: [],

@@ -9,3 +9,4 @@ export { default as PlayerCard } from './PlayerCard';
 export { default as MiniCalendar } from './MiniCalendar';
 export { default as SectionHeader } from './SectionHeader';
 export { default as FilterSelect } from './FilterSelect';
+export { MatchStatusControl, SeasonHalfSelect } from './MatchFilters';

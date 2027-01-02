@@ -712,6 +712,25 @@ describe('data layer', () => {
       expect(callArgs.pagination).toEqual({ page: 2, pageSize: 20 });
     });
 
+    it('applies the status and season half', async () => {
+      mockFindMany.mockResolvedValue({ data: [], total: 0 });
+
+      await getClubMatches({ season: 2026, half: 'jaro', status: { filter: 'nadchazejici', day: '2027-01-02' } });
+      await getClubMatches({ season: 2026, half: 'podzim', status: { filter: 'odehrane', day: '2027-01-02' } });
+
+      const [upcoming, played] = mockFindMany.mock.calls.map((call) => call[1]);
+      expect(upcoming.filters.$and).toEqual([
+        { matchDate: { $gte: '2027-01-01' } },
+        { homeScore: { $null: true }, matchDate: { $gte: '2027-01-02' } },
+      ]);
+      expect(upcoming.sort).toBe('matchDate:asc');
+      expect(played.filters.$and).toEqual([
+        { matchDate: { $lt: '2027-01-01' } },
+        { $or: [{ homeScore: { $notNull: true } }, { matchDate: { $lt: '2027-01-02' } }] },
+      ]);
+      expect(played.sort).toBe('matchDate:desc');
+    });
+
     it('applies away filter and computes pagination from total', async () => {
       mockFindMany.mockResolvedValueOnce({ data: [], total: 42 });
 

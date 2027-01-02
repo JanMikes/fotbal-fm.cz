@@ -4,6 +4,7 @@ import { getAllMatchesByCategory, getCategoryBySlug } from '@/lib/strapi/data';
 import { isKnownCategorySlug } from '@/lib/route-guards';
 import { Breadcrumb } from '@/components/ui';
 import MatchesPageContent from '@/components/sections/MatchesPageContent';
+import { pragueToday } from '@/lib/match-filters';
 import { pageMetadata } from '@/lib/seo';
 
 interface ZapasyPageProps {
@@ -48,7 +49,7 @@ export default async function ZapasyPage({ params }: ZapasyPageProps) {
           Zápasy
         </h1>
 
-        <MatchesPageContent matches={matches} />
+        <MatchesPageContent matches={matches} today={pragueToday()} />
       </div>
     </section>
   );

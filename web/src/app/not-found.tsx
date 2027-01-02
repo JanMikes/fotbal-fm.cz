@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function NotFound() {
   return (
-    <main className="bg-surface-light min-h-screen flex items-center justify-center mt-22 lg:mt-24">
+    <main className="bg-surface-light min-h-screen flex items-center justify-center pt-[72px] lg:pt-(--header-h)">
       <div className="text-center px-4">
         <h1 className="text-8xl font-black text-primary/10 mb-4">404</h1>
         <h2 className="text-2xl font-bold text-primary mb-4">Stránka nenalezena</h2>

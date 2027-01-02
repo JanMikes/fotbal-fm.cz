@@ -79,6 +79,32 @@ describe('/kdy-hrajeme', () => {
     expect(data.getClubMatches).toHaveBeenCalledWith(expect.objectContaining({ page: 200 }));
   });
 
+  it('opens on the upcoming matches', async () => {
+    data.getClubMatches.mockResolvedValueOnce({ matches: [], total: 17, pageCount: 1 });
+    await KdyHrajemePage({ searchParams: search({ rocnik: '2026' }) });
+
+    expect(data.getClubMatches).toHaveBeenCalledTimes(1);
+    expect(data.getClubMatches).toHaveBeenCalledWith(expect.objectContaining({
+      status: { filter: 'nadchazejici', day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+    }));
+  });
+
+  it('falls back to all matches of the season when none is upcoming', async () => {
+    await KdyHrajemePage({ searchParams: search({ rocnik: '2025' }) });
+
+    expect(data.getClubMatches).toHaveBeenCalledTimes(2);
+    expect(data.getClubMatches).toHaveBeenLastCalledWith(expect.objectContaining({ season: 2025, status: undefined }));
+  });
+
+  it('an explicit stav is kept even when empty; an unknown cast is ignored', async () => {
+    await KdyHrajemePage({ searchParams: search({ rocnik: '2026', stav: 'odehrane', cast: 'leto' }) });
+
+    expect(data.getClubMatches).toHaveBeenCalledTimes(1);
+    expect(data.getClubMatches).toHaveBeenCalledWith(expect.objectContaining({
+      half: undefined, status: expect.objectContaining({ filter: 'odehrane' }),
+    }));
+  });
+
   it('an unknown kategorie is ignored (already validated against the category list)', async () => {
     await KdyHrajemePage({ searchParams: search({ kategorie: 'nope', rocnik: '2026' }) });
 

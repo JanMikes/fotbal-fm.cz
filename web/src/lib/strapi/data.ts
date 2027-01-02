@@ -57,6 +57,7 @@ import { cache } from 'react';
 import { cached, FOREGROUND_BUDGET_MS, TAGS, type Tag } from '@fotbal-fm/cache';
 import { strapiUrl } from '@fotbal-fm/strapi-client';
 import { currentSeasonStartYear, seasonDateRange } from '@/lib/season';
+import { springStart, type MatchStatusFilter, type SeasonHalf } from '@/lib/match-filters';
 import { deepLinkCodeCandidates } from '@/lib/app-links';
 
 /*
@@ -112,6 +113,9 @@ export interface ClubMatchesFilter {
   categorySlug?: string;
   season: number;
   homeAway?: 'home' | 'away';
+  half?: SeasonHalf;
+  /** Upcoming / played relative to `day`; same rule as `isUpcomingMatch`. */
+  status?: { filter: MatchStatusFilter; day: string };
   page?: number;
   pageSize?: number;
 }
@@ -251,7 +255,7 @@ export const QUERIES = {
     options: { filters: { categories: { slug: { $eq: categorySlug } } }, populate: MATCH_POPULATE, sort: 'matchDate:desc' },
   }),
 
-  getClubMatches: ({ categorySlug, season, homeAway, page = 1, pageSize = 20 }: ClubMatchesFilter): Query => {
+  getClubMatches: ({ categorySlug, season, homeAway, half, status, page = 1, pageSize = 20 }: ClubMatchesFilter): Query => {
     const [seasonFrom, seasonTo] = seasonDateRange(season);
     const filters: Record<string, unknown> = {
       $or: [
@@ -262,6 +266,15 @@ export const QUERIES = {
     if (categorySlug) filters.categories = { slug: { $eq: categorySlug } };
     if (homeAway === 'home') filters.homeTeam = { name: { $containsi: CLUB_NAME_FRAGMENT } };
     else if (homeAway === 'away') filters.awayTeam = { name: { $containsi: CLUB_NAME_FRAGMENT } };
+    const conditions: Record<string, unknown>[] = [];
+    if (half === 'podzim') conditions.push({ matchDate: { $lt: springStart(season) } });
+    else if (half === 'jaro') conditions.push({ matchDate: { $gte: springStart(season) } });
+    if (status?.filter === 'nadchazejici') {
+      conditions.push({ homeScore: { $null: true }, matchDate: { $gte: status.day } });
+    } else if (status?.filter === 'odehrane') {
+      conditions.push({ $or: [{ homeScore: { $notNull: true } }, { matchDate: { $lt: status.day } }] });
+    }
+    if (conditions.length > 0) filters.$and = conditions;
     return {
       contentType: 'matches',
       kind: 'many',
@@ -269,7 +282,7 @@ export const QUERIES = {
       options: {
         filters,
         populate: { ...MATCH_POPULATE, categories: { fields: ['name'] } },
-        sort: 'matchDate:asc',
+        sort: status?.filter === 'odehrane' ? 'matchDate:desc' : 'matchDate:asc',
         pagination: { page, pageSize },
       },
     };
